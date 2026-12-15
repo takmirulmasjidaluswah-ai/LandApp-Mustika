@@ -2,7 +2,7 @@
 """Menyiapkan build APK dari app-config/config.json:
  - menulis android/generated.properties, strings.xml, colors.xml
  - membuat ikon launcher dari app-config/logo.png (atau logo server bila "logo_dari_server": true)
-   (logo = 70% dari kanvas ikon)
+   (logo = 60% dari kanvas ikon)
  - menentukan nomor versi dan menuliskannya ke $GITHUB_ENV
 Bisa juga dijalankan di komputer: python tools/prepare.py
 """
@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CFG = os.path.join(ROOT, "app-config", "config.json")
 LOGO = os.path.join(ROOT, "app-config", "logo.png")
 RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
-LOGO_RATIO = 0.70          # ukuran logo = 70% dari kanvas ikon
+LOGO_RATIO = 0.60          # ukuran logo = 60% dari kanvas ikon
 DENS = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 
 
@@ -90,7 +90,7 @@ def main():
             fail("File app-config/logo.png tidak ditemukan dan logo server tidak tersedia.")
         logo = Image.open(LOGO).convert("RGBA")
         print("OK  logo ikon: app-config/logo.png")
-    bbox = logo.getchannel("A").getbbox()          # buang tepi transparan agar ukuran tepat 70%
+    bbox = logo.getchannel("A").getbbox()          # buang tepi transparan agar ukuran tepat 60%
     if bbox:
         logo = logo.crop(bbox)
     make_icons(logo, icon_bg)
@@ -149,7 +149,7 @@ def make_site(exec_url, app_name, theme, icon_bg, logo, repo):
                .replace("{{APP_NAME}}", html.escape(app_name, quote=True)))
     open(os.path.join(out, "index.html"), "w", encoding="utf-8").write(page)
     bg = tuple(int(icon_bg[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
-    for size in (192, 512):                      # ikon "tambahkan ke layar utama": logo 70%
+    for size in (192, 512):                      # ikon "tambahkan ke layar utama": logo 60%
         paste_center(Image.new("RGBA", (size, size), bg), fit(logo, size * LOGO_RATIO)).save(os.path.join(out, f"icon-{size}.png"))
     icons = []
     for size in (192, 512):
@@ -180,11 +180,11 @@ def make_icons(logo, bg_hex):
     for name, d in DENS.items():
         folder = os.path.join(RES, f"mipmap-{name}")
         os.makedirs(folder, exist_ok=True)
-        # lapisan depan ikon adaptif: kanvas 108dp, logo 70%
+        # lapisan depan ikon adaptif: kanvas 108dp, logo 60%
         S = round(108 * d)
         fg = paste_center(Image.new("RGBA", (S, S), (0, 0, 0, 0)), fit(logo, S * LOGO_RATIO))
         fg.save(os.path.join(folder, "ic_launcher_foreground.png"))
-        # ikon lama (Android < 8): kotak membulat & lingkaran, logo 70%
+        # ikon lama (Android < 8): kotak membulat & lingkaran, logo 60%
         L = round(48 * d)
         sq = Image.new("RGBA", (L, L), (0, 0, 0, 0))
         ImageDraw.Draw(sq).rounded_rectangle([0, 0, L - 1, L - 1], radius=round(L * 0.2), fill=bg)
