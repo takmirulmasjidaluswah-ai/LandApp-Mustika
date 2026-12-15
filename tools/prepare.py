@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Menyiapkan build APK dari app-config/config.json:
  - menulis android/generated.properties, strings.xml, colors.xml
- - membuat ikon launcher dari logo bawaan server (diambil dari Apps Script), cadangan: app-config/logo.png
+ - membuat ikon launcher dari app-config/logo.png (atau logo server bila "logo_dari_server": true)
    (logo = 70% dari kanvas ikon)
  - menentukan nomor versi dan menuliskannya ke $GITHUB_ENV
 Bisa juga dijalankan di komputer: python tools/prepare.py
@@ -80,12 +80,16 @@ def main():
                 f'    <color name="theme_color">{theme}</color>\n</resources>\n')
 
     # ---- ikon
-    logo = fetch_server_logo(exec_url)
+    # Sumber logo ikon: default = app-config/logo.png. Isi "logo_dari_server": true di config.json
+    # bila ingin memakai logo yang diatur admin di server (cadangan: logo.png).
+    logo = None
+    if cfg.get("logo_dari_server") is True or not os.path.exists(LOGO):
+        logo = fetch_server_logo(exec_url)
     if logo is None:
         if not os.path.exists(LOGO):
-            fail("Logo server tidak bisa diambil dan File app-config/logo.png tidak ditemukan.")
-        print("PERINGATAN: memakai app-config/logo.png (logo server tidak tersedia).")
+            fail("File app-config/logo.png tidak ditemukan dan logo server tidak tersedia.")
         logo = Image.open(LOGO).convert("RGBA")
+        print("OK  logo ikon: app-config/logo.png")
     bbox = logo.getchannel("A").getbbox()          # buang tepi transparan agar ukuran tepat 70%
     if bbox:
         logo = logo.crop(bbox)

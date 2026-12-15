@@ -317,7 +317,9 @@ input[type=file]{padding:9px}
     <label class="chk"><input type="checkbox" id="cNp"> Pengumuman dari daftar notifikasi</label>
     <label class="chk"><input type="checkbox" id="cNi"> Teks Info berjalan saat berubah</label>
     <label class="chk"><input type="checkbox" id="cNb"> Banner baru atau berubah</label>
-    <label>Repo GitHub untuk unduhan APK (pemilik/nama-repo)</label><input id="cG" placeholder="mis. desamutiara/sid-apk" autocapitalize="none">
+    <label>Repo GitHub APK (pemilik/nama-repo atau link repo)</label><input id="cG" placeholder="mis. takmirulmasjidaluswah-ai/LandApp-Mustika" autocapitalize="none">
+    <label>Nama file APK di Releases</label><input id="cGa" placeholder="mis. SID-Mustika.apk" autocapitalize="none">
+    <p class="hint">Pengecekan versi &amp; tombol unduh mengikuti dua isian ini (mengalahkan bawaan aplikasi). Kosongkan nama file = pakai file .apk pertama.</p>
     <label>Alamat halaman tanpa spanduk (GitHub Pages)</label><input id="cW" placeholder="mis. https://desamutiara.github.io/sid-apk/" autocapitalize="none">
     <p class="hint" id="cWh"></p>
     <button class="btn" onclick="saveC()">Simpan pengaturan</button>
@@ -551,7 +553,7 @@ function fillAdmin() {
   $('lg').style.display = 'none';$('ad').style.display = 'block';gate();
   $('ml').innerHTML = A.menu.map((m) => {const on = m.Aktif === true || String(m.Aktif).toUpperCase() === 'TRUE';return "<div class=\"row\"><span class=\"ri\">" + ico(m.Ikon) + "</span><div class=\"n\">" + esc(m.Label) + "<small>" + (esc(m.Link) || '(tanpa link)') + "</small></div><button class=\"sg " + (on ? 'on' : '') + "\" onclick=\"tg('" + m.ID + "'," + !on + ")\"></button><button onclick=\"ed('" + m.ID + "')\">✏️</button>" + (can('menu_delete') ? "<button onclick=\"del('" + m.ID + "')\">🗑️</button>" : '') + "</div>";}).join('');
   $('nl').innerHTML = (A.nav || []).map((m) => {const on = m.Aktif === true || String(m.Aktif).toUpperCase() === 'TRUE';return "<div class=\"row\"><span class=\"ri\">" + ico(m.Ikon) + "</span><div class=\"n\">" + esc(m.Label) + "<small>" + esc(m.Link) + "</small></div><button class=\"sg " + (on ? 'on' : '') + "\" onclick=\"tgN('" + m.ID + "'," + !on + ")\"></button><button onclick=\"edN('" + m.ID + "')\">✏️</button>" + (can('nav_delete') ? "<button onclick=\"delN('" + m.ID + "')\">🗑️</button>" : '') + "</div>";}).join('') || '<p style="font-size:13px;color:var(--mut)">Belum ada tombol. Tambahkan di bawah.</p>';
-  const c = A.config;$('cN').value = c.nama_app || '';$('cS').value = c.subtitle || '';$('cL').value = c.logo || '';$('cI').value = c.info || '';$('cT').value = c.tema || 'hijau';$('cE').value = c.banner_efek || 'elegan';$('cNa').value = flag(c.notif_aktif, true) ? 'true' : 'false';$('cNm').value = flag(c.notif_melayang, true) ? 'true' : 'false';$('cNp').checked = flag(c.notif_pengumuman, true);$('cNi').checked = flag(c.notif_info, true);$('cNb').checked = flag(c.notif_banner, false);$('cG').value = c.github_repo || '';$('cW').value = c.web_url || '';{const r = String(c.github_repo || '');$('cWh').textContent = /^[\w.-]+\/[\w.-]+$/.test(r) ? 'Saran alamat: https://' + r.split('/')[0].toLowerCase() + '.github.io/' + r.split('/')[1] + '/  (aktifkan dulu di GitHub: Settings > Pages > Source: GitHub Actions)' : 'Isi repo GitHub di atas untuk melihat saran alamat.';}$('cM').value = (() => {const p = parsePeta(c.peta);return p ? JSON.stringify(p, null, 2) : c.peta ? String(c.peta) : JSON.stringify(PETA_DEF, null, 2);})();$('bl').innerHTML = (A.banner || []).map((u, i) => "<div class=\"row\"><img class=\"bt\" src=\"" + esc(u) + "\" referrerpolicy=\"no-referrer\" alt=\"\"><div class=\"n\">Banner " + (i + 1) + "</div><button " + (i ? '' : 'disabled') + " onclick=\"mvB(" + i + ",-1)\" aria-label=\"Naik\">▲</button><button " + (i < A.banner.length - 1 ? '' : 'disabled') + " onclick=\"mvB(" + i + ",1)\" aria-label=\"Turun\">▼</button>" + (can('banner_delete') ? "<button onclick=\"delB(" + i + ")\" aria-label=\"Hapus\">🗑️</button>" : '') + "</div>").join('') || '<p style="font-size:13px;color:var(--mut)">Belum ada banner.</p>';
+  const c = A.config;$('cN').value = c.nama_app || '';$('cS').value = c.subtitle || '';$('cL').value = c.logo || '';$('cI').value = c.info || '';$('cT').value = c.tema || 'hijau';$('cE').value = c.banner_efek || 'elegan';$('cNa').value = flag(c.notif_aktif, true) ? 'true' : 'false';$('cNm').value = flag(c.notif_melayang, true) ? 'true' : 'false';$('cNp').checked = flag(c.notif_pengumuman, true);$('cNi').checked = flag(c.notif_info, true);$('cNb').checked = flag(c.notif_banner, false);$('cG').value = c.github_repo || '';$('cGa').value = c.apk_nama || '';$('cW').value = c.web_url || '';{const r = String(c.github_repo || '');$('cWh').textContent = /^[\w.-]+\/[\w.-]+$/.test(r) ? 'Saran alamat: https://' + r.split('/')[0].toLowerCase() + '.github.io/' + r.split('/')[1] + '/  (aktifkan dulu di GitHub: Settings > Pages > Source: GitHub Actions)' : 'Isi repo GitHub di atas untuk melihat saran alamat.';}$('cM').value = (() => {const p = parsePeta(c.peta);return p ? JSON.stringify(p, null, 2) : c.peta ? String(c.peta) : JSON.stringify(PETA_DEF, null, 2);})();$('bl').innerHTML = (A.banner || []).map((u, i) => "<div class=\"row\"><img class=\"bt\" src=\"" + esc(u) + "\" referrerpolicy=\"no-referrer\" alt=\"\"><div class=\"n\">Banner " + (i + 1) + "</div><button " + (i ? '' : 'disabled') + " onclick=\"mvB(" + i + ",-1)\" aria-label=\"Naik\">▲</button><button " + (i < A.banner.length - 1 ? '' : 'disabled') + " onclick=\"mvB(" + i + ",1)\" aria-label=\"Turun\">▼</button>" + (can('banner_delete') ? "<button onclick=\"delB(" + i + ")\" aria-label=\"Hapus\">🗑️</button>" : '') + "</div>").join('') || '<p style="font-size:13px;color:var(--mut)">Belum ada banner.</p>';
 }
 function sync(r, msg) {A = r;fillAdmin();load();if (msg) toast(msg);}
 function find(id) {return A.menu.find((m) => m.ID === id);}
@@ -592,7 +594,7 @@ function saveM() {
 let dq = null;function ask(k, fn) {if (dq === k) {dq = null;fn();} else {dq = k;toast('Ketuk 🗑️ sekali lagi untuk menghapus');setTimeout(() => {if (dq === k) dq = null;}, 3000);}}
 function del(id) {ask('m' + id, () => google.script.run.withSuccessHandler((r) => sync(r, 'Menu dihapus')).withFailureHandler(err).deleteMenu(PW, id));}
 function saveC() {
-  const o = { nama_app: $('cN').value, subtitle: $('cS').value, logo: $('cL').value, info: $('cI').value, tema: $('cT').value, banner_efek: $('cE').value, notif_aktif: $('cNa').value, notif_melayang: $('cNm').value, notif_pengumuman: String($('cNp').checked), notif_info: String($('cNi').checked), notif_banner: String($('cNb').checked), github_repo: $('cG').value.trim(), web_url: $('cW').value.trim() };
+  const o = { nama_app: $('cN').value, subtitle: $('cS').value, logo: $('cL').value, info: $('cI').value, tema: $('cT').value, banner_efek: $('cE').value, notif_aktif: $('cNa').value, notif_melayang: $('cNm').value, notif_pengumuman: String($('cNp').checked), notif_info: String($('cNi').checked), notif_banner: String($('cNb').checked), github_repo: repoNorm($('cG').value), apk_nama: $('cGa').value.trim(), web_url: $('cW').value.trim() };
   const pj = parsePeta($('cM').value);if (!pj) return toast('JSON peta tidak valid: perlu type "map" dan markers berisi lat & lng');
   o.peta = JSON.stringify(pj);
   google.script.run.withSuccessHandler((r) => sync(r, 'Pengaturan tersimpan')).withFailureHandler(err).saveConfig(PW, o);
@@ -708,15 +710,18 @@ let UPD = null;
 function vnum(s) {return String(s || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);}
 function vcmp(a, b) {const x = vnum(a),y = vnum(b);for (let i = 0; i < Math.max(x.length, y.length); i++) {const d = (x[i] || 0) - (y[i] || 0);if (d) return d > 0 ? 1 : -1;}return 0;}
 function openApk() {if (!UPD) return;if (window.AndroidApp) window.AndroidApp.openUrl(UPD.url);else go(UPD.url, 'APK');}
+function repoNorm(s) {s = String(s || '').trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');const p = s.split('/');return p.length >= 2 ? p[0] + '/' + p[1] : s;}
 function checkUpdate() {
-  const ai = appInfo(),repo = ai && ai.repo || D.config && D.config.github_repo || '';
+  const ai = appInfo(),cf = D && D.config || {},repo = repoNorm(cf.github_repo) || repoNorm(ai && ai.repo),want = String(cf.apk_nama || '').trim().toLowerCase();
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return;
   fetch('https://api.github.com/repos/' + repo + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } }).
   then((r) => r.ok ? r.json() : Promise.reject()).then((j) => {
-    const a = (j.assets || []).find((x) => /\.apk$/i.test(x.name));if (!a) return;
+    const as = (j.assets || []).filter((x) => /\.apk$/i.test(x.name)),a = want ? as.find((x) => x.name.toLowerCase() === want) : as[0];
+    if (!a) {const w = $('upd');w.style.display = 'block';w.className = 'upd';w.onclick = null;w.innerHTML = '⚠ File APK ' + (want ? '“' + esc(want) + '” ' : '') + 'tidak ada di rilis terbaru <b>' + esc(repo) + '</b>. Periksa pengaturan Repo/Nama file APK.';return;}
     UPD = { tag: j.tag_name, url: a.browser_download_url, newer: ai ? vcmp(j.tag_name, ai.versionName) > 0 : true };
     const u = $('upd');u.style.display = 'block';u.className = 'upd' + (ai && UPD.newer ? ' new' : '');
     u.innerHTML = ai ? UPD.newer ? '⬆ Tersedia versi baru <b>' + esc(j.tag_name) + '</b> (terpasang v' + esc(ai.versionName) + '). <u>Ketuk untuk memperbarui</u>' : '✓ Aplikasi sudah versi terbaru (v' + esc(ai.versionName) + ')' : '📱 <u>Unduh aplikasi Android (' + esc(j.tag_name) + ')</u>';
+    u.innerHTML += '<br><small style="opacity:.75">sumber: ' + esc(repo) + ' · ' + esc(a.name) + '</small>';
     u.onclick = () => {if (!ai || UPD.newer) openApk();};
     $('ver').classList.toggle('upg', !!(ai && UPD.newer));
   }).catch(() => {});
