@@ -464,7 +464,7 @@ function notifApi_() {
     const b = rows_('Banner').map(x => x.Gambar).join('|');
     if (b) items.push({ id: 'bn-' + h(b), title: 'Banner baru', body: 'Ada pembaruan banner di aplikasi.', link: '' });
   }
-  return { ok: true, v: APP_VERSION, aktif: flag('notif_aktif', true), melayang: flag('notif_melayang', true), items: items };
+  return { ok: true, v: APP_VERSION, aktif: flag('notif_aktif', true), melayang: flag('notif_melayang', true), logo: String(c.logo || '').trim(), nama: String(c.nama_app || ''), items: items };
 }
 function saveNotif(pw, n) {
   auth_(pw, n.ID ? 'notif_edit' : 'notif_add');

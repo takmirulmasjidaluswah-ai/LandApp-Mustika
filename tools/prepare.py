@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Menyiapkan build APK dari app-config/config.json:
  - menulis android/generated.properties, strings.xml, colors.xml
- - membuat ikon launcher dari logo.png (logo = 60% dari kanvas ikon)
+ - membuat ikon launcher dari logo bawaan server (diambil dari Apps Script), cadangan: app-config/logo.png
+   (logo = 70% dari kanvas ikon)
  - menentukan nomor versi dan menuliskannya ke $GITHUB_ENV
 Bisa juga dijalankan di komputer: python tools/prepare.py
 """
-import json, os, re, sys, time, shutil, html
+import json, os, re, sys, time, shutil, html, io, base64
+import urllib.request
 from xml.sax.saxutils import escape
 from PIL import Image, ImageDraw
 
@@ -13,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CFG = os.path.join(ROOT, "app-config", "config.json")
 LOGO = os.path.join(ROOT, "app-config", "logo.png")
 RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
-LOGO_RATIO = 0.60          # ukuran logo = 60% dari kanvas ikon
+LOGO_RATIO = 0.70          # ukuran logo = 70% dari kanvas ikon
 DENS = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 
 
@@ -78,10 +80,13 @@ def main():
                 f'    <color name="theme_color">{theme}</color>\n</resources>\n')
 
     # ---- ikon
-    if not os.path.exists(LOGO):
-        fail("File app-config/logo.png tidak ditemukan.")
-    logo = Image.open(LOGO).convert("RGBA")
-    bbox = logo.getchannel("A").getbbox()          # buang tepi transparan agar ukuran tepat 60%
+    logo = fetch_server_logo(exec_url)
+    if logo is None:
+        if not os.path.exists(LOGO):
+            fail("Logo server tidak bisa diambil dan File app-config/logo.png tidak ditemukan.")
+        print("PERINGATAN: memakai app-config/logo.png (logo server tidak tersedia).")
+        logo = Image.open(LOGO).convert("RGBA")
+    bbox = logo.getchannel("A").getbbox()          # buang tepi transparan agar ukuran tepat 70%
     if bbox:
         logo = logo.crop(bbox)
     make_icons(logo, icon_bg)
@@ -95,6 +100,41 @@ def main():
     print(f"OK  app='{app_name}' package={pkg} versi={version_name} (code {version_code}) repo={repo or '-'}")
 
 
+def _drive_direct(url):
+    """Ubah tautan berbagi Google Drive menjadi tautan unduh langsung."""
+    m = (re.search(r"drive\.google\.com/file/d/([\w-]+)", url)
+         or re.search(r"drive\.google\.com/(?:open|uc|thumbnail)\?[^#]*?id=([\w-]+)", url)
+         or re.search(r"docs\.google\.com/uc\?[^#]*?id=([\w-]+)", url))
+    return f"https://drive.google.com/uc?export=download&id={m.group(1)}" if m else url
+
+
+def fetch_server_logo(exec_url):
+    """Ambil logo yang diatur admin di server (Config 'logo'); None bila tidak ada/gagal."""
+    ua = {"User-Agent": "Mozilla/5.0 (SID-Build)"}
+    try:
+        req = urllib.request.Request(exec_url + "?api=notif", headers=ua)
+        data = json.loads(urllib.request.urlopen(req, timeout=40).read().decode("utf-8"))
+    except Exception as e:
+        print(f"PERINGATAN: tidak bisa membaca server ({e}).")
+        return None
+    url = str(data.get("logo") or "").strip()
+    if not url:
+        print("Info: server belum punya logo (Pengaturan > URL logo kosong atau Code.gs belum diperbarui).")
+        return None
+    try:
+        if url.startswith("data:image"):
+            raw = base64.b64decode(url.split(",", 1)[1])
+        else:
+            req = urllib.request.Request(_drive_direct(url), headers=ua)
+            raw = urllib.request.urlopen(req, timeout=40).read()
+        img = Image.open(io.BytesIO(raw)).convert("RGBA")
+        print(f"OK  logo server dipakai: {url[:80]} ({img.width}x{img.height})")
+        return img
+    except Exception as e:
+        print(f"PERINGATAN: logo server gagal dibaca ({e}); memakai logo cadangan.")
+        return None
+
+
 def make_site(exec_url, app_name, theme, icon_bg, logo, repo):
     """Halaman pembungkus untuk GitHub Pages: membuka /exec di dalam bingkai tanpa spanduk Google."""
     out = os.path.join(ROOT, "_site")
@@ -105,7 +145,7 @@ def make_site(exec_url, app_name, theme, icon_bg, logo, repo):
                .replace("{{APP_NAME}}", html.escape(app_name, quote=True)))
     open(os.path.join(out, "index.html"), "w", encoding="utf-8").write(page)
     bg = tuple(int(icon_bg[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
-    for size in (192, 512):                      # ikon "tambahkan ke layar utama": logo 60%, aman untuk maskable
+    for size in (192, 512):                      # ikon "tambahkan ke layar utama": logo 70%
         paste_center(Image.new("RGBA", (size, size), bg), fit(logo, size * LOGO_RATIO)).save(os.path.join(out, f"icon-{size}.png"))
     icons = []
     for size in (192, 512):
@@ -136,11 +176,11 @@ def make_icons(logo, bg_hex):
     for name, d in DENS.items():
         folder = os.path.join(RES, f"mipmap-{name}")
         os.makedirs(folder, exist_ok=True)
-        # lapisan depan ikon adaptif: kanvas 108dp, logo 60%
+        # lapisan depan ikon adaptif: kanvas 108dp, logo 70%
         S = round(108 * d)
         fg = paste_center(Image.new("RGBA", (S, S), (0, 0, 0, 0)), fit(logo, S * LOGO_RATIO))
         fg.save(os.path.join(folder, "ic_launcher_foreground.png"))
-        # ikon lama (Android < 8): kotak membulat & lingkaran, logo 60%
+        # ikon lama (Android < 8): kotak membulat & lingkaran, logo 70%
         L = round(48 * d)
         sq = Image.new("RGBA", (L, L), (0, 0, 0, 0))
         ImageDraw.Draw(sq).rounded_rectangle([0, 0, L - 1, L - 1], radius=round(L * 0.2), fill=bg)
