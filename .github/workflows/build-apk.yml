@@ -38,6 +38,8 @@ jobs:
 
       - name: Pasang Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - name: Pasang Python
         uses: actions/setup-python@v5
@@ -78,7 +80,13 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle --no-daemon --stacktrace assembleRelease
+        run: |
+          for i in 1 2 3; do
+            if gradle --no-daemon --console=plain assembleRelease; then exit 0; fi
+            echo "Percobaan $i gagal, mengulang 20 detik lagi..."
+            sleep 20
+          done
+          exit 1
 
       - name: Beri nama APK
         run: cp android/app/build/outputs/apk/release/app-release.apk "SID-Mustika.apk"
