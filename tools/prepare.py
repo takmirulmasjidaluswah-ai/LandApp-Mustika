@@ -2,7 +2,7 @@
 """Menyiapkan build APK dari app-config/config.json:
  - menulis android/generated.properties, strings.xml, colors.xml
  - membuat ikon launcher dari app-config/logo.png (atau logo server bila "logo_dari_server": true)
-   (logo = 60% dari kanvas ikon)
+   (ukuran otomatis, maks 55%, seluruh logo muat di topeng bulat)
  - menentukan nomor versi dan menuliskannya ke $GITHUB_ENV
 Bisa juga dijalankan di komputer: python tools/prepare.py
 """
@@ -15,7 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CFG = os.path.join(ROOT, "app-config", "config.json")
 LOGO = os.path.join(ROOT, "app-config", "logo.png")
 RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
-LOGO_RATIO = 0.60          # ukuran logo = 60% dari kanvas ikon
+LOGO_RATIO = 0.55          # batas atas ukuran logo (sisi terpanjang) dari kanvas ikon
+CIRCLE_SAFE = 0.28         # seluruh logo harus muat dalam lingkaran berjari-jari 28% kanvas (aman untuk topeng bulat)
 DENS = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 
 
@@ -93,6 +94,9 @@ def main():
     bbox = logo.getchannel("A").getbbox()          # buang tepi transparan agar ukuran tepat 60%
     if bbox:
         logo = logo.crop(bbox)
+    global LOGO_RATIO
+    LOGO_RATIO = min(LOGO_RATIO, safe_ratio(logo))
+    print(f"OK  ukuran logo = {LOGO_RATIO*100:.1f}% dari kanvas ikon (seluruh logo muat dalam topeng bulat)")
     make_icons(logo, icon_bg)
     pages_url = make_site(exec_url, app_name, theme, icon_bg, logo, repo)
 
@@ -162,6 +166,25 @@ def make_site(exec_url, app_name, theme, icon_bg, logo, repo):
         owner, name = repo.split("/", 1)
         return f"https://{owner.lower()}.github.io/{name}/"
     return ""
+
+
+def safe_ratio(logo):
+    """Rasio sisi-terpanjang logo agar titik terjauhnya tetap di dalam lingkaran aman ikon bulat."""
+    t = logo.copy()
+    t.thumbnail((256, 256))
+    px = t.getchannel("A").load()
+    w, h = t.size
+    cx, cy = w / 2.0, h / 2.0
+    far = 0.0
+    for y in range(h):
+        for x in range(w):
+            if px[x, y] > 20:
+                d = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) ** 0.5
+                if d > far:
+                    far = d
+    if far <= 0:
+        return LOGO_RATIO
+    return CIRCLE_SAFE * max(w, h) / far
 
 
 def fit(img, box):

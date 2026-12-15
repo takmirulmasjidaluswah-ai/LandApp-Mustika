@@ -369,8 +369,10 @@ input[type=file]{padding:9px}
   <p id="ntSt"></p>
   <label class="chk"><input type="checkbox" id="ntOn" onchange="ntToggle()"> Terima notifikasi dari desa</label>
   <button class="btn gh" id="ntPerm" style="margin-top:10px" onclick="ntPerm()">Izinkan notifikasi</button>
+  <button class="btn gh" id="ntBat" style="margin-top:10px;display:none" onclick="ntBat()">Agar notifikasi tidak terhenti (baterai)</button>
   <button class="btn" style="margin-top:10px" onclick="ntTest()">Uji notifikasi melayang</button>
-  <p class="hint" style="margin-top:12px">Jenis pesan yang tampil diatur oleh admin desa. Pesan baru diperiksa otomatis sekitar tiap 15 menit.</p>
+  <button class="btn gh" style="margin-top:10px" onclick="ntPoll()">Periksa pesan baru sekarang</button>
+  <p class="hint" style="margin-top:12px">Jenis pesan yang tampil diatur oleh admin desa. Pesan baru diperiksa otomatis sekitar tiap 15 menit dan setiap aplikasi dibuka. Pada HP Xiaomi, Oppo, Vivo atau Realme, aktifkan juga &ldquo;Mulai otomatis&rdquo; dan atur baterai ke &ldquo;Tanpa batasan&rdquo; di Info Aplikasi.</p>
 </div></div>
 <div class="toast" id="ts"></div>
 
@@ -730,10 +732,17 @@ $('ver').addEventListener('click', () => {if (UPD && UPD.newer && appInfo()) ope
 function openNotif() {openSheet('ntS');fillNt();}
 function fillNt() {const ai = appInfo();
   if (!ai) {$('ntSt').textContent = 'Fitur ini hanya tersedia di aplikasi Android.';return;}
-  $('ntSt').innerHTML = 'Izin notifikasi: <b>' + (ai.permOk ? 'aktif' : 'belum diizinkan') + '</b>';
-  $('ntOn').checked = !!ai.notifOn;$('ntPerm').style.display = ai.permOk ? 'none' : 'block';}
+  let h = 'Izin notifikasi: <b>' + (ai.permOk ? 'aktif' : 'belum diizinkan') + '</b>';
+  if ('batteryOk' in ai) h += '<br>Hemat baterai: <b>' + (ai.batteryOk ? 'tidak dibatasi' : 'mungkin membatasi') + '</b>';
+  if ('lastOk' in ai) h += '<br>Terakhir diperiksa: <b>' + (ai.lastOk ? new Date(ai.lastOk).toLocaleString('id-ID') : 'belum pernah') + '</b>';
+  if (ai.lastErr) h += '<br><span style="color:#c62828">' + esc(ai.lastErr) + '</span>';
+  $('ntSt').innerHTML = h;
+  $('ntOn').checked = !!ai.notifOn;$('ntPerm').style.display = ai.permOk ? 'none' : 'block';
+  $('ntBat').style.display = ai.batteryOk === false ? 'block' : 'none';}
 function ntToggle() {if (window.AndroidApp) window.AndroidApp.setNotif($('ntOn').checked);}
 function ntPerm() {if (window.AndroidApp) {window.AndroidApp.requestPermission();setTimeout(fillNt, 1500);}}
+function ntPoll() {if (window.AndroidApp) {window.AndroidApp.pollNow();toast('Memeriksa pesan baru…');setTimeout(fillNt, 3500);} else toast('Hanya di aplikasi Android');}
+function ntBat() {if (window.AndroidApp && window.AndroidApp.batteryHelp) window.AndroidApp.batteryHelp();else toast('Perbarui aplikasi ke versi terbaru');}
 function ntTest() {if (window.AndroidApp) window.AndroidApp.test();else toast('Hanya di aplikasi Android');}
 /* pengumuman (admin) */
 function gateNf() {

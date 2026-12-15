@@ -250,6 +250,12 @@ public class MainActivity extends Activity {
         if (withBridge) w.addJavascriptInterface(new Bridge(), "AndroidApp");
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Notif.pollSoon(this);
+    }
+
     void askNotifPerm() {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && Notif.enabled(this)) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
@@ -308,6 +314,10 @@ public class MainActivity extends Activity {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 boolean perm = Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS);
                 o.put("permOk", perm && nm.areNotificationsEnabled());
+                o.put("lastOk", Notif.sp(MainActivity.this).getLong("last_ok", 0L));
+                o.put("lastErr", Notif.sp(MainActivity.this).getString("last_err", ""));
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                o.put("batteryOk", pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
                 return o.toString();
             } catch (Exception e) {
                 return "{\"app\":true}";
@@ -346,6 +356,29 @@ public class MainActivity extends Activity {
         public void test() {
             Notif.channels(MainActivity.this);
             Notif.show(MainActivity.this, "test", "Uji notifikasi", "Notifikasi melayang berfungsi dengan baik.", "", true);
+        }
+
+        /** Minta HP tidak membatasi baterai untuk aplikasi ini agar pemeriksaan notifikasi di latar belakang tidak dihentikan. */
+        @JavascriptInterface
+        public void batteryHelp() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    Uri pkg = Uri.parse("package:" + getPackageName());
+                    try {
+                        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                        if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg));
+                        } else {
+                            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                        }
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

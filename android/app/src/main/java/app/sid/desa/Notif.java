@@ -10,6 +10,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -74,7 +75,33 @@ public final class Notif {
         }
     }
 
+    private static long lastAsync = 0;
+
+    /** Notifikasi boleh tampil? (izin Android 13+ dan pengaturan notifikasi aplikasi). */
+    static boolean allowed(Context c) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                return false;
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            return nm == null || nm.areNotificationsEnabled();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** Periksa pesan baru bila belum diperiksa dalam 15 detik terakhir (dipakai saat aplikasi dibuka kembali). */
+    static void pollSoon(Context c) {
+        synchronized (Notif.class) {
+            if (System.currentTimeMillis() - lastAsync < 15000) return;
+        }
+        pollAsync(c);
+    }
+
     static void pollAsync(final Context c) {
+        synchronized (Notif.class) {
+            lastAsync = System.currentTimeMillis();
+        }
         final Context app = c.getApplicationContext();
         new Thread(new Runnable() {
             @Override
@@ -87,8 +114,28 @@ public final class Notif {
         }).start();
     }
 
-    static void poll(Context c) throws Exception {
+    /** Satu kali pemeriksaan; hasilnya (waktu sukses / pesan galat) dicatat agar bisa dilihat di layar Notifikasi. */
+    static synchronized void poll(Context c) throws Exception {
         if (!enabled(c)) return;
+        SharedPreferences p = sp(c);
+        if (!allowed(c)) {
+            // jangan tandai pesan sebagai "sudah dilihat" bila notifikasi belum boleh tampil
+            p.edit().putString("last_err", "Izin notifikasi belum aktif").apply();
+            return;
+        }
+        try {
+            doPoll(c);
+            p.edit().putLong("last_ok", System.currentTimeMillis()).putString("last_err", "").apply();
+        } catch (Exception e) {
+            String m = e.getMessage();
+            if (m == null) m = e.getClass().getSimpleName();
+            if (m.contains("<")) m = "Server mengembalikan halaman, bukan data. Pastikan Apps Script di-deploy untuk 'Siapa saja'.";
+            p.edit().putString("last_err", m).apply();
+            throw e;
+        }
+    }
+
+    static void doPoll(Context c) throws Exception {
         String base = BuildConfig.EXEC_URL;
         String url = base + (base.contains("?") ? "&" : "?") + "api=notif";
         JSONObject o = new JSONObject(http(url));
