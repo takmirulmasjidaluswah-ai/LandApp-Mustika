@@ -158,8 +158,49 @@ public final class Notif {
             seen.add(id);
             if (seeded) show(c, id, it.optString("title", "Pemberitahuan"), it.optString("body", ""), it.optString("link", ""), heads);
         }
+
+        // Info "Versi Aplikasi Terbaru" (versi server + versi APK di GitHub) sebagai notifikasi
+        if (o.optBoolean("versi", true)) {
+            String vid = null, vbody = null;
+            try {
+                String repo = repoOf(o.optString("repo", ""));
+                if (repo.length() == 0) repo = repoOf(BuildConfig.GITHUB_REPO);
+                String tag = repo.length() == 0 ? "" : new JSONObject(http("https://api.github.com/repos/" + repo + "/releases/latest")).optString("tag_name", "");
+                String sv = o.optString("v", "");
+                if (sv.length() > 0 && tag.length() > 0) {
+                    vid = "ver-" + sv + "-" + tag;
+                    vbody = "Server " + vtag(sv) + " \u00b7 APK " + vtag(tag);
+                }
+            } catch (Exception ignored) {
+            }
+            if (vid != null) {
+                current.add(vid);
+                if (!seen.contains(vid)) {
+                    seen.add(vid);
+                    if (seeded) show(c, vid, "Versi Aplikasi Terbaru", vbody, "", heads);
+                }
+                sp.edit().putString("ver_id", vid).apply();
+            } else {
+                String prev = sp.getString("ver_id", "");
+                if (prev.length() > 0) current.add(prev); // gagal membaca GitHub: jangan anggap versi ini hilang
+            }
+        }
         seen.retainAll(current);
         sp.edit().putStringSet("seen", seen).putBoolean("seeded", true).apply();
+    }
+
+    static String vtag(String s) {
+        s = s.trim();
+        return s.toLowerCase().startsWith("v") ? s : "v" + s;
+    }
+
+    /** Terima "pemilik/nama" atau tautan repo GitHub lengkap; hasil kosong bila tidak valid. */
+    static String repoOf(String s) {
+        s = s == null ? "" : s.trim().replaceAll("^(https?://)?(www\\.)?github\\.com/", "").replaceAll("^/+|/+$", "").replaceAll("\\.git$", "");
+        String[] p = s.split("/");
+        if (p.length < 2) return "";
+        String r = p[0] + "/" + p[1];
+        return r.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") ? r : "";
     }
 
     static void show(Context c, String id, String title, String body, String link, boolean heads) {
