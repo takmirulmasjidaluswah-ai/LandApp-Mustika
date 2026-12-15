@@ -1,0 +1,9 @@
+{
+  "app_name": "SID Desa",
+  "package_id": "id.desa.sid",
+  "exec_url": "GANTI_DENGAN_LINK_EXEC_ANDA",
+  "theme_color": "#3F8F12",
+  "icon_background": "#3F8F12",
+  "version_prefix": "1.0",
+  "notif_interval_minutes": 15
+}

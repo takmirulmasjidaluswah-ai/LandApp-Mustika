@@ -1,0 +1,164 @@
+package app.sid.desa;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.os.Build;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Notifikasi: mengambil daftar pesan dari Apps Script (?api=notif) lalu menampilkannya. */
+public final class Notif {
+    static final String CH_HEADS = "sid_melayang";
+    static final String CH_INFO = "sid_biasa";
+    static final int JOB_ID = 4101;
+
+    private Notif() {
+    }
+
+    static SharedPreferences sp(Context c) {
+        return c.getSharedPreferences("sid", Context.MODE_PRIVATE);
+    }
+
+    static boolean enabled(Context c) {
+        return sp(c).getBoolean("notif_on", true);
+    }
+
+    static void setEnabled(Context c, boolean on) {
+        sp(c).edit().putBoolean("notif_on", on).apply();
+    }
+
+    static void channels(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel a = new NotificationChannel(CH_HEADS, "Notifikasi melayang", NotificationManager.IMPORTANCE_HIGH);
+        a.setDescription("Pesan penting yang muncul melayang di layar");
+        NotificationChannel b = new NotificationChannel(CH_INFO, "Notifikasi biasa", NotificationManager.IMPORTANCE_DEFAULT);
+        b.setDescription("Pesan informasi tanpa tampilan melayang");
+        nm.createNotificationChannel(a);
+        nm.createNotificationChannel(b);
+    }
+
+    /** Pemeriksaan berkala di latar belakang (minimal 15 menit, batas dari Android). */
+    static void schedule(Context c) {
+        try {
+            JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js.getPendingJob(JOB_ID) != null) return;
+            long iv = Math.max(15, BuildConfig.NOTIF_INTERVAL) * 60L * 1000L;
+            JobInfo info = new JobInfo.Builder(JOB_ID, new ComponentName(c, NotifJobService.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(iv)
+                    .setPersisted(true)
+                    .build();
+            js.schedule(info);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void pollAsync(final Context c) {
+        final Context app = c.getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    poll(app);
+                } catch (Throwable ignored) {
+                }
+            }
+        }).start();
+    }
+
+    static void poll(Context c) throws Exception {
+        if (!enabled(c)) return;
+        String base = BuildConfig.EXEC_URL;
+        String url = base + (base.contains("?") ? "&" : "?") + "api=notif";
+        JSONObject o = new JSONObject(http(url));
+        if (!o.optBoolean("aktif", true)) return;
+        boolean heads = o.optBoolean("melayang", true);
+        JSONArray items = o.optJSONArray("items");
+        if (items == null) return;
+
+        SharedPreferences sp = sp(c);
+        Set<String> seen = new HashSet<String>(sp.getStringSet("seen", new HashSet<String>()));
+        boolean seeded = sp.getBoolean("seeded", false);
+        Set<String> current = new HashSet<String>();
+        channels(c);
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.getJSONObject(i);
+            String id = it.optString("id");
+            if (id.length() == 0) continue;
+            current.add(id);
+            if (seen.contains(id)) continue;
+            seen.add(id);
+            if (seeded) show(c, id, it.optString("title", "Pemberitahuan"), it.optString("body", ""), it.optString("link", ""), heads);
+        }
+        seen.retainAll(current);
+        sp.edit().putStringSet("seen", seen).putBoolean("seeded", true).apply();
+    }
+
+    static void show(Context c, String id, String title, String body, String link, boolean heads) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        Intent i = new Intent(c, MainActivity.class);
+        if (link != null && link.length() > 0) i.putExtra("url", link);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, id.hashCode(), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+        Notification.Builder b;
+        if (Build.VERSION.SDK_INT >= 26) {
+            b = new Notification.Builder(c, heads ? CH_HEADS : CH_INFO);
+        } else {
+            b = new Notification.Builder(c);
+            b.setPriority(heads ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
+            b.setDefaults(Notification.DEFAULT_ALL);
+        }
+        b.setSmallIcon(R.drawable.ic_stat_notify)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+        try {
+            b.setColor(Color.parseColor(BuildConfig.THEME_COLOR));
+            Bitmap big = BitmapFactory.decodeResource(c.getResources(), R.drawable.logo);
+            if (big != null) b.setLargeIcon(big);
+        } catch (Exception ignored) {
+        }
+        nm.notify(id.hashCode(), b.build());
+    }
+
+    static String http(String url) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(20000);
+        h.setInstanceFollowRedirects(true);
+        h.setRequestProperty("Accept", "application/json");
+        int code = h.getResponseCode();
+        if (code >= 400) throw new IOException("HTTP " + code);
+        InputStream in = h.getInputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toString("UTF-8");
+    }
+}
