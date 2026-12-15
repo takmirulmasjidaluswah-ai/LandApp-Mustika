@@ -18,7 +18,7 @@ Ubah config/logo atau tekan *Run workflow*. Rilis baru terbit otomatis. Di aplik
 **Jangan hapus folder `keystore/`**: itu kunci penanda tangan. Tanpa kunci yang sama, APK baru tidak bisa dipasang menimpa yang lama.
 
 ## Setelah APK jadi
-Tempel `apps-script/Code.gs` dan `apps-script/Index.html` (v1.12.1) ke proyek Apps Script, lalu *Deploy > Manage deployments > Edit > New version*. Ini diperlukan untuk notifikasi dan info update. Akses Web App harus **Anyone**.
+Tempel `apps-script/Code.gs` dan `apps-script/Index.html` (v1.12.0) ke proyek Apps Script, lalu *Deploy > Manage deployments > Edit > New version*. Ini diperlukan untuk notifikasi dan info update. Akses Web App harus **Anyone**.
 
 ## Yang dilakukan aplikasi
 - **Tanpa spanduk Google**: /exec dimuat di dalam bingkai (iframe), seperti saat disematkan di Google Sites. Semua tautan /exec lain di dalam aplikasi dibuka dengan cara yang sama.

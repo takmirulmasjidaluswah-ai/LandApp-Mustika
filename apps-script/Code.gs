@@ -3,8 +3,8 @@
  * Langkah: tempel file ini sebagai Code.gs, jalankan setup() sekali, lalu Deploy > Web app.
  */
 // ===== VERSI (harus sama dengan di Index.html; naik setiap build) =====
-const APP_VERSION = '1.12.1';
-const APP_BUILD = '20261213.3';
+const APP_VERSION = '1.12.0';
+const APP_BUILD = '20261213.2';
 const SS = () => SpreadsheetApp.getActiveSpreadsheet();
 // Link khusus: #beranda, #tema, #admin. Selain itu = URL biasa.
 const NAV_DEF = [['Beranda', 'home', '#beranda'], ['Tema', 'palette', '#tema'], ['Admin', 'settings', '#admin']];
