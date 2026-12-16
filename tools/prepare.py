@@ -221,6 +221,8 @@ def make_icons(logo, bg_hex):
     big = fit(logo, 192)
     sq = Image.new("RGBA", (256, 256), bg)
     paste_center(sq, big).save(os.path.join(nd, "logo.png"))
+    # logo transparan untuk layar pembuka (di atas piringan putih)
+    paste_center(Image.new("RGBA", (512, 512), (0, 0, 0, 0)), fit(logo, 420)).save(os.path.join(nd, "splash_logo.png"))
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ package app.sid.desa;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
@@ -10,6 +11,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
@@ -21,6 +24,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -30,10 +35,16 @@ import org.json.JSONObject;
  * Semua tautan /exec lain juga dibuka dengan cara yang sama.
  */
 public class MainActivity extends Activity {
-    static final int REQ_FILE = 1, REQ_PERM = 2, REQ_GEO = 3, REQ_NOTIF = 4;
+    static final int REQ_FILE = 1, REQ_PERM = 2, REQ_GEO = 3, REQ_NOTIF = 4, REQ_SELFIE = 5, REQ_CAM = 6;
     static final String BASE = "https://sid.app/";
 
     WebView web;
+    FrameLayout root;
+    Splash splash;
+    long splashT0;
+    final Handler ui = new Handler(Looper.getMainLooper());
+    WebChromeClient.FileChooserParams pendingChooser;
+    boolean camFront = true;
     boolean wrapperMode;
     ValueCallback<Uri[]> fileCb;
     PermissionRequest pendingReq;
@@ -64,8 +75,9 @@ public class MainActivity extends Activity {
     static boolean trusted(String origin) {
         if (origin == null) return false;
         try {
-            String h = Uri.parse(origin).getHost();
-            return h != null && (h.equals("sid.app") || h.equals("script.google.com") || h.endsWith(".googleusercontent.com"));
+            Uri u = Uri.parse(origin);
+            String h = u.getHost();
+            return h != null && (h.equals("sid.app") || "https".equalsIgnoreCase(u.getScheme()));
         } catch (Exception e) {
             return false;
         }
@@ -117,10 +129,13 @@ public class MainActivity extends Activity {
         wrapperMode = !linkMode || isExec(link);
 
         web = new WebView(this);
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
         setup(web, wrapperMode);
 
         if (!linkMode) {
+            showSplash();
             web.loadDataWithBaseURL(BASE, wrapper(BuildConfig.EXEC_URL), "text/html", "utf-8", null);
             Notif.channels(this);
             Notif.schedule(this);
@@ -191,12 +206,8 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
-                try {
-                    startActivityForResult(p.createIntent(), REQ_FILE);
-                } catch (Exception e) {
-                    fileCb = null;
-                    return false;
-                }
+                pendingChooser = p;
+                startChooser(p);
                 return true;
             }
 
@@ -250,6 +261,125 @@ public class MainActivity extends Activity {
         if (withBridge) w.addJavascriptInterface(new Bridge(), "AndroidApp");
     }
 
+    // ---------- layar pembuka ----------
+    void showSplash() {
+        CharSequence name = getApplicationInfo().loadLabel(getPackageManager());
+        int color;
+        try {
+            color = Color.parseColor(BuildConfig.THEME_COLOR);
+        } catch (Exception e) {
+            color = 0xFF3F8F12;
+        }
+        splash = new Splash(this, name, color);
+        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        splashT0 = System.currentTimeMillis();
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                hideSplash();
+            }
+        }, 15000); // batas waktu (jaringan lambat); halaman memanggil ready() lebih awal bila data sudah tampil
+    }
+
+    /** Sembunyikan layar pembuka (minimal tampil 1,6 detik agar efeknya terlihat). */
+    void hideSplash() {
+        final Splash s = splash;
+        if (s == null) return;
+        splash = null;
+        long wait = Math.max(0L, 1600L - (System.currentTimeMillis() - splashT0));
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                s.dismiss(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (root != null) root.removeView(s);
+                    }
+                });
+            }
+        }, wait);
+    }
+
+    // ---------- pilih foto: kamera (depan/belakang) atau galeri ----------
+    static boolean acceptsImage(WebChromeClient.FileChooserParams p) {
+        String[] a = p.getAcceptTypes();
+        if (a == null || a.length == 0) return true;
+        boolean blank = true;
+        for (String t : a) {
+            if (t == null) continue;
+            t = t.trim().toLowerCase();
+            if (t.length() == 0) continue;
+            blank = false;
+            if (t.startsWith("image") || t.equals("*/*") || t.endsWith(".jpg") || t.endsWith(".jpeg")
+                    || t.endsWith(".png") || t.endsWith(".webp") || t.endsWith(".heic")) return true;
+        }
+        return blank;
+    }
+
+    void startChooser(final WebChromeClient.FileChooserParams p) {
+        if (!acceptsImage(p)) {
+            openGallery(p); // bukan foto (mis. PDF/video): pilih berkas biasa
+            return;
+        }
+        if (p.isCaptureEnabled()) {
+            openCamera(true); // atribut capture: langsung kamera, depan lebih dulu (selfie)
+            return;
+        }
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Ambil foto dari")
+                    .setItems(new String[]{"Kamera", "Galeri / Berkas"}, new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int which) {
+                            if (which == 0) openCamera(false);
+                            else openGallery(p);
+                        }
+                    })
+                    .setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {
+                        @Override
+                        public void onCancel(android.content.DialogInterface d) {
+                            cancelChooser();
+                        }
+                    })
+                    .show();
+        } catch (Exception e) {
+            openGallery(p);
+        }
+    }
+
+    void openCamera(boolean front) {
+        camFront = front;
+        if (!has(Manifest.permission.CAMERA)) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM);
+            return;
+        }
+        launchSelfie();
+    }
+
+    void launchSelfie() {
+        try {
+            startActivityForResult(new Intent(this, SelfieActivity.class).putExtra("facing", camFront ? "front" : "back"), REQ_SELFIE);
+        } catch (Exception e) {
+            if (pendingChooser != null) openGallery(pendingChooser);
+            else cancelChooser();
+        }
+    }
+
+    void openGallery(WebChromeClient.FileChooserParams p) {
+        try {
+            startActivityForResult(p.createIntent(), REQ_FILE);
+        } catch (Exception e) {
+            cancelChooser();
+        }
+    }
+
+    void cancelChooser() {
+        if (fileCb != null) {
+            fileCb.onReceiveValue(null);
+            fileCb = null;
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -277,6 +407,15 @@ public class MainActivity extends Activity {
             geoCb = null;
         }
         if (code == REQ_NOTIF && ok) Notif.pollAsync(this);
+        if (code == REQ_CAM) {
+            if (ok) {
+                launchSelfie();
+            } else {
+                Toast.makeText(this, "Izin kamera ditolak. Pilih foto dari galeri.", Toast.LENGTH_LONG).show();
+                if (pendingChooser != null) openGallery(pendingChooser);
+                else cancelChooser();
+            }
+        }
     }
 
     @Override
@@ -284,6 +423,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REQ_FILE && fileCb != null) {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            fileCb = null;
+        }
+        if (req == REQ_SELFIE && fileCb != null) {
+            Uri u = (res == RESULT_OK && data != null) ? data.getData() : null;
+            fileCb.onReceiveValue(u != null ? new Uri[]{u} : null);
             fileCb = null;
         }
     }
@@ -377,6 +521,16 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) {
                         }
                     }
+                }
+            });
+        }
+
+        /** Dipanggil halaman web setelah data awal tampil: layar pembuka boleh ditutup. */
+        @JavascriptInterface
+        public void ready() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    hideSplash();
                 }
             });
         }
