@@ -265,8 +265,19 @@ public class MainActivity extends Activity {
     void showSplash() {
         try {
             CharSequence name = getApplicationInfo().loadLabel(getPackageManager());
+            // warna tema terakhir yang dipakai aplikasi (dikirim halaman lewat themeColor); cadangan: warna dari config.json
+            String hex = Notif.sp(this).getString("theme_color", BuildConfig.THEME_COLOR);
+            int base;
+            try {
+                base = Color.parseColor(hex);
+            } catch (Exception e) {
+                hex = "#3F8F12";
+                base = Color.parseColor(hex);
+            }
+            int dark = Color.rgb((int) (Color.red(base) * 0.3f), (int) (Color.green(base) * 0.3f), (int) (Color.blue(base) * 0.3f));
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(dark));
             final WebView sw = new WebView(this);
-            sw.setBackgroundColor(0xFF0D350A);
+            sw.setBackgroundColor(dark);
             sw.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
             sw.setVerticalScrollBarEnabled(false);
             sw.setHorizontalScrollBarEnabled(false);
@@ -277,6 +288,7 @@ public class MainActivity extends Activity {
             st.setAllowFileAccess(true);
             st.setAllowContentAccess(false);
             sw.loadUrl("file:///android_asset/splash.html?n=" + Uri.encode(String.valueOf(name))
+                    + "&c=" + Uri.encode(hex)
                     + "&l=" + Uri.encode("file:///android_res/drawable/splash_logo.png"));
             root.addView(sw, new FrameLayout.LayoutParams(-1, -1));
             splash = sw;
@@ -551,6 +563,14 @@ public class MainActivity extends Activity {
         }
 
         /** Dipanggil halaman web setelah data awal tampil: layar pembuka boleh ditutup. */
+        /** Halaman memberi tahu warna tema yang sedang dipakai; disimpan agar launcher berikutnya mengikuti tema. */
+        @JavascriptInterface
+        public void themeColor(String hex) {
+            if (hex != null && hex.matches("#[0-9a-fA-F]{6}")) {
+                Notif.sp(MainActivity.this).edit().putString("theme_color", hex).apply();
+            }
+        }
+
         @JavascriptInterface
         public void ready() {
             runOnUiThread(new Runnable() {
