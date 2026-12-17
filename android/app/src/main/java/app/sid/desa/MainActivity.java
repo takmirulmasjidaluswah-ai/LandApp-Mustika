@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
 
     WebView web;
     FrameLayout root;
-    Splash splash;
+    WebView splash;
     long splashT0;
     final Handler ui = new Handler(Looper.getMainLooper());
     WebChromeClient.FileChooserParams pendingChooser;
@@ -261,41 +261,66 @@ public class MainActivity extends Activity {
         if (withBridge) w.addJavascriptInterface(new Bridge(), "AndroidApp");
     }
 
-    // ---------- layar pembuka ----------
+    // ---------- layar pembuka (halaman assets/splash.html; tampilannya sama dengan di web) ----------
     void showSplash() {
-        CharSequence name = getApplicationInfo().loadLabel(getPackageManager());
-        int color;
         try {
-            color = Color.parseColor(BuildConfig.THEME_COLOR);
-        } catch (Exception e) {
-            color = 0xFF3F8F12;
+            CharSequence name = getApplicationInfo().loadLabel(getPackageManager());
+            final WebView sw = new WebView(this);
+            sw.setBackgroundColor(0xFF0D350A);
+            sw.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
+            sw.setVerticalScrollBarEnabled(false);
+            sw.setHorizontalScrollBarEnabled(false);
+            sw.setClickable(true); // jangan teruskan sentuhan ke halaman di bawahnya
+            sw.setWebViewClient(new WebViewClient());
+            WebSettings st = sw.getSettings();
+            st.setJavaScriptEnabled(true);
+            st.setAllowFileAccess(true);
+            st.setAllowContentAccess(false);
+            sw.loadUrl("file:///android_asset/splash.html?n=" + Uri.encode(String.valueOf(name))
+                    + "&l=" + Uri.encode("file:///android_res/drawable/splash_logo.png"));
+            root.addView(sw, new FrameLayout.LayoutParams(-1, -1));
+            splash = sw;
+            splashT0 = System.currentTimeMillis();
+            ui.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    hideSplash();
+                }
+            }, 15000); // batas waktu (jaringan lambat); halaman memanggil ready() lebih awal bila data sudah tampil
+        } catch (Throwable t) {
+            splash = null;
         }
-        splash = new Splash(this, name, color);
-        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
-        splashT0 = System.currentTimeMillis();
-        ui.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                hideSplash();
-            }
-        }, 15000); // batas waktu (jaringan lambat); halaman memanggil ready() lebih awal bila data sudah tampil
     }
 
-    /** Sembunyikan layar pembuka (minimal tampil 1,6 detik agar efeknya terlihat). */
+    /** Selesaikan bilah progres, lalu pudar sambil membesar (minimal tampil 2,2 detik agar efeknya terlihat). */
     void hideSplash() {
-        final Splash s = splash;
+        final WebView s = splash;
         if (s == null) return;
         splash = null;
-        long wait = Math.max(0L, 1600L - (System.currentTimeMillis() - splashT0));
+        long wait = Math.max(0L, 2200L - (System.currentTimeMillis() - splashT0));
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                s.dismiss(new Runnable() {
+                try {
+                    s.evaluateJavascript("splashDone()", null);
+                } catch (Throwable ignored) {
+                }
+                ui.postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        if (root != null) root.removeView(s);
+                        s.animate().alpha(0f).scaleX(1.15f).scaleY(1.15f).setDuration(600)
+                                .withEndAction(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (root != null) root.removeView(s);
+                                        try {
+                                            s.destroy();
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                }).start();
                     }
-                });
+                }, 380);
             }
         }, wait);
     }
